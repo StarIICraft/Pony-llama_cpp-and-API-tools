@@ -3,14 +3,25 @@ import { app } from "../../scripts/app.js";
 import { resolvedWidgetValue } from "./dynamic_image_inputs_core.js";
 
 const NODE_NAME = "PonyMultiImageResize";
-const IO_NODE_NAME = "PonyMultiImageResizeIO";
+const OUTPUT_GRID_COLUMNS = 2;
+const OUTPUT_GRID_MIN_WIDTH = 250;
+const OUTPUT_GRID_COLUMN_OFFSET = 55;
+const INNER_ROUTE_COLORS = [
+    "#f6c85f",
+    "#b58cff",
+    "#ff8f70",
+    "#65d6b4",
+    "#f07ec8",
+    "#7eb6ff",
+    "#d3e56f",
+];
 
 const LABELS = {
     resize_mode: ["缩放模式", "Resize mode"],
     megapixels: ["百万像素上限", "Megapixel limit"],
     area_multiplier: [
-        "其余图像根据图1面积乘数",
-        "Other images relative to image 1 area",
+        "其余图像面积乘数",
+        "Other image area multiplier",
     ],
     color_preset: ["填充颜色", "Fill color"],
     fill_color: ["自定义RGB颜色", "Custom RGB color"],
@@ -24,11 +35,9 @@ const LABELS = {
     interpolation: ["缩放插值", "Resize interpolation"],
     divisor: ["整除数", "Divisor"],
     mask_1: ["图1遮罩", "Image 1 mask"],
-    resize_config: ["缩放参数（自动同步）", "Resize params (auto)"],
-    result_bundle: ["结果包", "Result bundle"],
 };
 
-const OUTPUT_LABELS = [
+const CONTROLLER_OUTPUT_LABELS = [
     ["图1", "Image 1"],
     ["图2", "Image 2"],
     ["图3", "Image 3"],
@@ -39,9 +48,6 @@ const OUTPUT_LABELS = [
     ["图8", "Image 8"],
     ["图1遮罩", "Image 1 mask"],
     ["图像包", "Image bundle"],
-];
-
-const CONTROLLER_OUTPUT_LABELS = [
     ["图1拓展遮罩", "Image 1 padding mask"],
     ["图1宽度", "Image 1 width"],
     ["图1高度", "Image 1 height"],
@@ -75,16 +81,13 @@ const COMBO_WIDGET_NAMES = new Set([
     "interpolation",
 ]);
 
-const FIXED_OUTPUT_LABELS = [
-    ["图1遮罩", "图1遮罩", "Image 1 mask"],
-    ["图像包", "图像包", "Image bundle"],
-];
-
 const widgetStates = new WeakMap();
 const comboLabelStates = new WeakMap();
 const hookedWidgets = new WeakSet();
 const initializeTimers = new WeakMap();
 const visibilitySignatures = new WeakMap();
+const minimumSizeApplied = new WeakSet();
+let bootstrapStarted = false;
 
 function findWidget(node, name) {
     return node.widgets?.find(widget => widget.name === name);
@@ -92,6 +95,190 @@ function findWidget(node, name) {
 
 function valueOf(node, name) {
     return String(resolvedWidgetValue(node, name) ?? "");
+}
+
+
+function outputGridRows(node) {
+    return Math.ceil(
+        (node?.outputs?.length || 0) / OUTPUT_GRID_COLUMNS
+    );
+}
+
+
+function applyOutputGrid(node) {
+    if (!node || !Array.isArray(node.outputs) || !node.outputs.length) {
+        return;
+    }
+
+    const slotHeight = Number(
+        globalThis.LiteGraph?.NODE_SLOT_HEIGHT
+    ) || 20;
+    const slotOffset = slotHeight * 0.5;
+    const startY = (
+        Number(node.constructor?.slot_start_y) || 0
+    ) + slotHeight * 0.7;
+    const width = Number(node.size?.[0]) || OUTPUT_GRID_MIN_WIDTH;
+    const rows = outputGridRows(node);
+    const outerX = width - slotOffset;
+    const innerX = width - OUTPUT_GRID_COLUMN_OFFSET - slotOffset;
+
+    for (const [index, output] of node.outputs.entries()) {
+        const column = index < rows ? 0 : 1;
+        const row = index < rows ? index : index - rows;
+        output.pos = [
+            column === 0 ? outerX : innerX,
+            startY + row * slotHeight,
+        ];
+        if (column === 1) {
+            const color = INNER_ROUTE_COLORS[
+                row % INNER_ROUTE_COLORS.length
+            ];
+            output.routeColor = color;
+            for (const linkId of output.links || []) {
+                const link = (
+                    node.graph?.links?.get?.(linkId)
+                    ?? node.graph?._links?.get?.(linkId)
+                    ?? node.graph?.getLink?.(linkId)
+                    ?? findGraphLink(node.graph, linkId)
+                );
+                if (link) {
+                    link.color = color;
+                }
+            }
+        }
+    }
+
+    node._setConcreteSlots?.();
+    // Older frontends can invoke onResize while the node is still being
+    // constructed. arrange() needs an attached graph and throws otherwise.
+    if (node.graph) {
+        node.arrange?.();
+    }
+}
+
+
+function drawInnerOutputRoutes(node, ctx, canvas) {
+    if (!node?.graph || node.flags?.collapsed) {
+        return;
+    }
+
+    const rows = outputGridRows(node);
+    const selected = (
+        node.is_selected
+        || canvas?.selectedItems?.has?.(node)
+    );
+
+    ctx.save();
+    for (let index = rows; index < node.outputs.length; index += 1) {
+        const output = node.outputs[index];
+        for (const linkId of output?.links || []) {
+            const link = (
+                node.graph?.links?.get?.(linkId)
+                ?? node.graph?._links?.get?.(linkId)
+                ?? node.graph?.getLink?.(linkId)
+                ?? findGraphLink(node.graph, linkId)
+            );
+            if (!link) continue;
+
+            const target = node.graph.getNodeById?.(
+                link.target_id
+            );
+            if (!target) continue;
+
+            let targetPos;
+            if (typeof target.getInputPos === "function") {
+                targetPos = target.getInputPos(link.target_slot);
+            } else {
+                targetPos = target.getConnectionPos?.(
+                    true,
+                    link.target_slot,
+                    [0, 0],
+                );
+            }
+            if (!targetPos) continue;
+
+            const localStart = output.pos || [
+                node.size[0] - 10,
+                20 + (index - rows) * 20,
+            ];
+            const start = [
+                node.pos[0] + localStart[0],
+                node.pos[1] + localStart[1],
+            ];
+            const endX = targetPos[0];
+            const endY = targetPos[1];
+            const bend = Math.max(35, Math.abs(endX - start[0]) * 0.45);
+            const color = INNER_ROUTE_COLORS[
+                (index - rows) % INNER_ROUTE_COLORS.length
+            ];
+            link.color = color;
+
+            ctx.globalAlpha = selected ? 0.95 : 0.62;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = selected ? 2.5 : 2;
+            ctx.beginPath();
+            ctx.moveTo(start[0], start[1]);
+            ctx.bezierCurveTo(
+                start[0] + bend,
+                start[1],
+                endX - bend,
+                endY,
+                endX,
+                endY,
+            );
+            ctx.stroke();
+        }
+    }
+    ctx.restore();
+}
+
+
+function findGraphLink(graph, linkId) {
+    const links = graph?.links ?? graph?._links;
+    if (!links) return null;
+    if (typeof links.get === "function") {
+        return (
+            links.get(linkId)
+            ?? links.get(String(linkId))
+            ?? links.get(Number(linkId))
+            ?? null
+        );
+    }
+    return links[linkId] ?? links[String(linkId)] ?? null;
+}
+
+
+function installOutputGrid(nodeType) {
+    const prototype = nodeType?.prototype;
+    if (!prototype || prototype.__ponyOutputGridInstalled) {
+        return;
+    }
+    prototype.__ponyOutputGridInstalled = true;
+
+    const originalComputeSize = prototype.computeSize;
+    prototype.computeSize = function (out) {
+        const size = originalComputeSize?.call(this, out) || [320, 200];
+        const outputCount = this.outputs?.length || 0;
+        if (outputCount > 1) {
+            const inputRows = (this.inputs || []).filter(
+                input => !input?.widget
+            ).length;
+            const slotHeight = Number(
+                globalThis.LiteGraph?.NODE_SLOT_HEIGHT
+            ) || 20;
+            const previousRows = Math.max(inputRows, outputCount);
+            const compactRows = Math.max(
+                inputRows,
+                outputGridRows(this),
+            );
+            size[0] = Math.max(size[0], OUTPUT_GRID_MIN_WIDTH);
+            size[1] -= Math.max(
+                0,
+                previousRows - compactRows,
+            ) * slotHeight;
+        }
+        return size;
+    };
 }
 
 
@@ -175,53 +362,6 @@ function applyComboLocalization(widget, english) {
 }
 
 
-function syncCompanionConfig(node) {
-    const companionId = node?.properties?.imageBundleCompanionId;
-    if (
-        !node?.graph
-        || companionId === undefined
-        || companionId === null
-    ) {
-        return;
-    }
-    const companion = (
-        node?.graph?.getNodeById?.(companionId)
-        ?? node?.graph?.getNodeById?.(Number(companionId))
-    );
-    const configWidget = findWidget(companion, "resize_config");
-    if (!configWidget) {
-        return;
-    }
-    configWidget.value = "自动同步";
-}
-
-
-function outputLabelFor(output, index, english) {
-    const name = String(output?.name ?? "");
-    const image = /^图(\d+)(?:\s*\/\s*Image\s*\d+)?$/.exec(name);
-
-    if (image) {
-        return english ? `Image ${image[1]}` : `图${image[1]}`;
-    }
-
-    const fixed = FIXED_OUTPUT_LABELS.find(([prefix]) =>
-        name.startsWith(prefix)
-    );
-    if (fixed) {
-        return fixed[english ? 2 : 1];
-    }
-
-    const backendSlot = Number(output?.__dynamicImageBackendSlot);
-    if (
-        Number.isInteger(backendSlot)
-        && OUTPUT_LABELS[backendSlot]
-    ) {
-        return OUTPUT_LABELS[backendSlot][english ? 1 : 0];
-    }
-
-    return OUTPUT_LABELS[index]?.[english ? 1 : 0];
-}
-
 function setVisible(widget, visible) {
     if (!widget) return;
 
@@ -251,11 +391,6 @@ function setVisible(widget, visible) {
 }
 
 function updateNode(node) {
-    const nodeType = node.comfyClass || node.type;
-    const isController = nodeType === NODE_NAME;
-    if (isController) {
-        syncCompanionConfig(node);
-    }
     const english = !String(
         app?.ui?.settings?.getSettingValue?.("Comfy.Locale")
         || "en"
@@ -281,30 +416,12 @@ function updateNode(node) {
         }
     }
 
-    const outputLabels = (
-        isController
-            ? CONTROLLER_OUTPUT_LABELS
-            : OUTPUT_LABELS
-    );
+    const outputLabels = CONTROLLER_OUTPUT_LABELS;
     for (let index = 0; index < (node.outputs?.length ?? 0); index++) {
-        const label = (
-            isController
-                ? outputLabels[index]?.[languageColumn]
-                : outputLabelFor(
-                    node.outputs[index],
-                    index,
-                    english,
-                )
-        );
+        const label = outputLabels[index]?.[languageColumn];
         if (label) {
             node.outputs[index].label = label;
         }
-    }
-
-    if (!isController) {
-        setVisible(findWidget(node, "resize_config"), false);
-        node.setDirtyCanvas?.(true, true);
-        return;
     }
 
     const mode = valueOf(node, "resize_mode");
@@ -345,13 +462,18 @@ function updateNode(node) {
         setVisible(findWidget(node, name), visible);
     }
 
-    if (typeof node.computeSize === "function") {
+    if (
+        !minimumSizeApplied.has(node)
+        && typeof node.computeSize === "function"
+    ) {
         const computed = node.computeSize();
-        node.setSize([
-            Math.max(node.size?.[0] ?? 0, computed[0]),
-            computed[1],
-        ]);
+        const width = node.outputs.length > 1
+            ? OUTPUT_GRID_MIN_WIDTH
+            : computed[0];
+        node.setSize([width, computed[1]]);
+        minimumSizeApplied.add(node);
     }
+    applyOutputGrid(node);
 
     node.setDirtyCanvas(true, true);
     visibilitySignatures.set(node, visibilitySignature(node));
@@ -375,6 +497,9 @@ function hookWidget(node, name) {
 }
 
 function initialize(node) {
+    // Older frontends expose app.canvas only after extension setup() has run.
+    // Retry installation here once a resize node is actually initialized.
+    installVisibilitySweep(node.graph);
     const nodeType = node.comfyClass || node.type;
     if (nodeType !== NODE_NAME) {
         updateNode(node);
@@ -390,6 +515,7 @@ function initialize(node) {
 
 function scheduleInitialize(node) {
     visibilitySignatures.delete(node);
+    minimumSizeApplied.delete(node);
     clearTimeout(initializeTimers.get(node));
     const timer = setTimeout(() => {
         if (app.configuringGraph) {
@@ -410,8 +536,7 @@ function scheduleInitialize(node) {
 }
 
 
-function installVisibilitySweep() {
-    const canvas = app?.canvas;
+function installCanvasForeground(canvas) {
     if (!canvas || canvas.__ponyResizeVisibilitySweep) {
         return;
     }
@@ -427,9 +552,59 @@ function installVisibilitySweep() {
             if (visibilitySignatures.get(node) !== signature) {
                 updateNode(node);
             }
+            drawInnerOutputRoutes(node, args[0], this);
         });
         return result;
     };
+}
+
+
+function installVisibilitySweep(graph) {
+    const canvases = new Set();
+    const appCanvas = app?.canvas;
+    if (appCanvas) {
+        canvases.add(appCanvas);
+    }
+    for (const canvas of graph?.list_of_graphcanvas || []) {
+        canvases.add(canvas);
+    }
+    for (const canvas of canvases) {
+        installCanvasForeground(canvas);
+    }
+}
+
+
+function bootstrapResizeGraph(attempt = 0) {
+    if (typeof document === "undefined") {
+        return;
+    }
+    if (attempt === 0) {
+        if (bootstrapStarted) {
+            return;
+        }
+        bootstrapStarted = true;
+    }
+    let graph = null;
+    try {
+        graph = app?.rootGraph || app?.graph;
+    } catch {
+        // The old frontend throws while the root graph is still initializing.
+    }
+
+    if (graph) {
+        installVisibilitySweep(graph);
+        for (const node of graph?._nodes || graph?.nodes || []) {
+            if ((node?.comfyClass || node?.type) === NODE_NAME) {
+                initialize(node);
+            }
+        }
+    }
+
+    // Frontend 1.48 restores the graph after extension setup and does not
+    // consistently invoke loadedGraphNode for restored workflow tabs.
+    if (attempt < 200) {
+        setTimeout(() => bootstrapResizeGraph(attempt + 1), 50);
+    }
 }
 
 
@@ -438,10 +613,14 @@ app.registerExtension({
 
     setup() {
         installVisibilitySweep();
+        bootstrapResizeGraph();
     },
 
     async beforeRegisterNodeDef(nodeType, nodeData) {
-        if (![NODE_NAME, IO_NODE_NAME].includes(nodeData.name)) return;
+        if (nodeData.name !== NODE_NAME) return;
+
+        bootstrapResizeGraph();
+        installOutputGrid(nodeType);
 
         const previousCreated = nodeType.prototype.onNodeCreated;
         nodeType.prototype.onNodeCreated = function (...args) {
@@ -463,10 +642,19 @@ app.registerExtension({
             scheduleInitialize(this);
             return result;
         };
+
+        const previousResize = nodeType.prototype.onResize;
+        nodeType.prototype.onResize = function (...args) {
+            const result = previousResize?.apply(this, args);
+            applyOutputGrid(this);
+            this.setDirtyCanvas?.(true, true);
+            return result;
+        };
+
     },
 
     loadedGraphNode(node) {
-        if ([NODE_NAME, IO_NODE_NAME].includes(node?.comfyClass)) {
+        if (node?.comfyClass === NODE_NAME) {
             scheduleInitialize(node);
         }
     },

@@ -31,7 +31,6 @@ def test_all_nodes_have_complete_localized_tooltips():
         "PonyApiLlmChain",
         "PonyApiImageEditor",
         "PonyMultiImageResize",
-        "PonyMultiImageResizeIO",
         "PonyImageInputBundle",
     }
     generic_zh = re.compile(r"(?:参数。|控制。| 参数)$")

@@ -9,7 +9,7 @@
       "type": "PonyMultiImageResize",
       "pos": [
         80,
-        400.0
+        68
       ],
       "size": [
         360,
@@ -20,10 +20,76 @@
       "mode": 0,
       "inputs": [
         {
-          "localized_name": "结果包",
-          "name": "result_bundle",
-          "type": "PONY_IMAGE_BUNDLE",
-          "link": 2
+          "localized_name": "图像输入 1",
+          "label": "图1",
+          "name": "image_1",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "图像输入 2",
+          "label": "图2",
+          "name": "image_2",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "图像输入 3",
+          "label": "图3",
+          "name": "image_3",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "图像输入 4",
+          "label": "图4",
+          "name": "image_4",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "图像输入 5",
+          "label": "图5",
+          "name": "image_5",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "图像输入 6",
+          "label": "图6",
+          "name": "image_6",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "图像输入 7",
+          "label": "图7",
+          "name": "image_7",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "图像输入 8",
+          "label": "图8",
+          "name": "image_8",
+          "shape": 7,
+          "type": "IMAGE",
+          "link": null
+        },
+        {
+          "localized_name": "图1遮罩",
+          "label": "图1遮罩",
+          "name": "mask_1",
+          "shape": 7,
+          "type": "MASK",
+          "link": null
         },
         {
           "localized_name": "resize_mode",
@@ -154,6 +220,76 @@
       ],
       "outputs": [
         {
+          "label": "图1",
+          "localized_name": "图1 / Image 1",
+          "name": "图1 / Image 1",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "label": "图2",
+          "localized_name": "图2 / Image 2",
+          "name": "图2 / Image 2",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "label": "图3",
+          "localized_name": "图3 / Image 3",
+          "name": "图3 / Image 3",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "label": "图4",
+          "localized_name": "图4 / Image 4",
+          "name": "图4 / Image 4",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "label": "图5",
+          "localized_name": "图5 / Image 5",
+          "name": "图5 / Image 5",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "label": "图6",
+          "localized_name": "图6 / Image 6",
+          "name": "图6 / Image 6",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "label": "图7",
+          "localized_name": "图7 / Image 7",
+          "name": "图7 / Image 7",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "label": "图8",
+          "localized_name": "图8 / Image 8",
+          "name": "图8 / Image 8",
+          "type": "IMAGE",
+          "links": []
+        },
+        {
+          "label": "图1遮罩",
+          "localized_name": "图1遮罩 / Mask 1",
+          "name": "图1遮罩 / Mask 1",
+          "type": "MASK",
+          "links": []
+        },
+        {
+          "label": "图像包",
+          "localized_name": "图像包 / Image bundle",
+          "name": "图像包 / Image bundle",
+          "type": "PONY_IMAGE_BUNDLE",
+          "links": []
+        },
+        {
           "label": "图1拓展遮罩",
           "localized_name": "图1拓展遮罩 / Padding mask 1",
           "name": "图1拓展遮罩 / Padding mask 1",
@@ -191,14 +327,12 @@
       ],
       "title": "多图统一缩放-小马",
       "properties": {
-        "Node name for S&R": "PonyMultiImageResize",
-        "imageBundleCompanionId": 3,
-        "ponyCompanionVerticalOffset": 300.0
+        "Node name for S&R": "PonyMultiImageResize"
       },
       "widgets_values": [
         "统一百万像素限制 / Megapixel limit",
         2.5,
-        1.0,
+        1,
         "灰色 / Gray",
         "0,0,0",
         "原图",
@@ -231,106 +365,11 @@
       "title": "示例说明",
       "properties": {},
       "widgets_values": [
-        "Connect images 1-8 and an optional image-1 mask to the dynamic input/output companion. It outputs resized images, image-1 mask, and the image bundle. The controller outputs padding mask, width, height, report, and combined preview. Divisor defaults to 32."
+        "Connect images 1-8 and an optional image-1 mask directly to the single Multi-Image Resize node. It returns eight resized images, the image-1 mask, image bundle, padding mask, dimensions, report, and combined preview. Divisor defaults to 32."
       ]
-    },
-    {
-      "id": 3,
-      "type": "PonyMultiImageResizeIO",
-      "pos": [
-        80.0,
-        68.0
-      ],
-      "size": [
-        360.0,
-        300
-      ],
-      "flags": {},
-      "order": 3,
-      "mode": 0,
-      "inputs": [
-        {
-          "localized_name": "图像输入 1",
-          "name": "image_1",
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "localized_name": "图像输入 2",
-          "name": "image_2",
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "localized_name": "图像输入 3",
-          "name": "image_3",
-          "type": "IMAGE",
-          "link": null
-        },
-        {
-          "localized_name": "图1遮罩",
-          "name": "mask_1",
-          "type": "MASK",
-          "link": null
-        }
-      ],
-      "outputs": [
-        {
-          "label": "图1",
-          "localized_name": "图1 / Image 1",
-          "name": "图1 / Image 1",
-          "type": "IMAGE",
-          "links": []
-        },
-        {
-          "label": "图2",
-          "localized_name": "图2 / Image 2",
-          "name": "图2 / Image 2",
-          "type": "IMAGE",
-          "links": []
-        },
-        {
-          "label": "图3",
-          "localized_name": "图3 / Image 3",
-          "name": "图3 / Image 3",
-          "type": "IMAGE",
-          "links": []
-        },
-        {
-          "label": "图1遮罩",
-          "localized_name": "图1遮罩 / Mask 1",
-          "name": "图1遮罩 / Mask 1",
-          "type": "MASK",
-          "links": []
-        },
-        {
-          "label": "图像包",
-          "localized_name": "图像包 / Image bundle",
-          "name": "图像包 / Image bundle",
-          "type": "PONY_IMAGE_BUNDLE",
-          "links": [
-            2
-          ]
-        }
-      ],
-      "title": "动态图像输入输出-小马",
-      "properties": {
-        "Node name for S&R": "PonyMultiImageResizeIO",
-        "imageBundleOwnerId": 1
-      },
-      "widgets_values": []
     }
   ],
-  "links": [
-    [
-      2,
-      3,
-      4,
-      1,
-      0,
-      "PONY_IMAGE_BUNDLE"
-    ]
-  ],
+  "links": [],
   "groups": [],
   "config": {},
   "extra": {

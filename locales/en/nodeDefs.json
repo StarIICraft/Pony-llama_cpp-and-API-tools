@@ -709,7 +709,7 @@
   },
   "PonyMultiImageResize": {
     "display_name": "Multi-Image Resize-Pony",
-    "description": "Configure image resizing. The companion handles images, masks, and bundle; this controller outputs padding mask, dimensions, report, and preview.",
+    "description": "Configure and process up to eight images, a mask, and all resize outputs in one node.",
     "inputs": {
       "resize_mode": {
         "name": "Resize Mode",
@@ -804,119 +804,103 @@
         "name": "Divisor",
         "tooltip": "Round final width and height to a multiple of this value."
       },
-      "result_bundle": {
-        "name": "Result Bundle",
-        "tooltip": "Optional image bundle to resize."
-      }
-    },
-    "outputs": {
-      "0": {
-        "name": "Image 1 Padding Mask",
-        "tooltip": "Padding mask for image 1."
-      },
-      "1": {
-        "name": "Image 1 Width",
-        "tooltip": "Final width of image 1."
-      },
-      "2": {
-        "name": "Image 1 Height",
-        "tooltip": "Final height of image 1."
-      },
-      "3": {
-        "name": "Execution Report",
-        "tooltip": "Resize details and warnings."
-      },
-      "4": {
-        "name": "Combined Preview",
-        "tooltip": "Combined preview of resized images."
-      }
-    }
-  },
-  "PonyMultiImageResizeIO": {
-    "display_name": "Dynamic Image Input and Output-Pony",
-    "description": "Provide up to eight image and mask inputs with dynamic resized-image, mask, and bundle outputs.",
-    "inputs": {
       "image_1": {
-        "name": "Image input 1",
-        "tooltip": "Image input 1."
+        "name": "Image 1",
+        "tooltip": "Source image 1 for shared resizing."
       },
       "image_2": {
-        "name": "Image input 2",
-        "tooltip": "Image input 2."
+        "name": "Image 2",
+        "tooltip": "Source image 2 for shared resizing."
       },
       "image_3": {
-        "name": "Image input 3",
-        "tooltip": "Image input 3."
+        "name": "Image 3",
+        "tooltip": "Source image 3 for shared resizing."
       },
       "image_4": {
-        "name": "Image input 4",
-        "tooltip": "Image input 4."
+        "name": "Image 4",
+        "tooltip": "Source image 4 for shared resizing."
       },
       "image_5": {
-        "name": "Image input 5",
-        "tooltip": "Image input 5."
+        "name": "Image 5",
+        "tooltip": "Source image 5 for shared resizing."
       },
       "image_6": {
-        "name": "Image input 6",
-        "tooltip": "Image input 6."
+        "name": "Image 6",
+        "tooltip": "Source image 6 for shared resizing."
       },
       "image_7": {
-        "name": "Image input 7",
-        "tooltip": "Image input 7."
+        "name": "Image 7",
+        "tooltip": "Source image 7 for shared resizing."
       },
       "image_8": {
-        "name": "Image input 8",
-        "tooltip": "Image input 8."
+        "name": "Image 8",
+        "tooltip": "Source image 8 for shared resizing."
       },
       "mask_1": {
-        "name": "Image 1 Mask",
-        "tooltip": "Optional mask for image 1."
-      },
-      "resize_config": {
-        "name": "Resize Parameters (auto)",
-        "tooltip": "Internal synchronized settings. No manual input is required."
+        "name": "Image 1 mask",
+        "tooltip": "Optional mask corresponding to image 1."
       }
     },
     "outputs": {
       "0": {
         "name": "Image 1",
-        "tooltip": "Image 1."
+        "tooltip": "Resized image 1."
       },
       "1": {
         "name": "Image 2",
-        "tooltip": "Image 2."
+        "tooltip": "Resized image 2."
       },
       "2": {
         "name": "Image 3",
-        "tooltip": "Image 3."
+        "tooltip": "Resized image 3."
       },
       "3": {
         "name": "Image 4",
-        "tooltip": "Image 4."
+        "tooltip": "Resized image 4."
       },
       "4": {
         "name": "Image 5",
-        "tooltip": "Image 5."
+        "tooltip": "Resized image 5."
       },
       "5": {
         "name": "Image 6",
-        "tooltip": "Image 6."
+        "tooltip": "Resized image 6."
       },
       "6": {
         "name": "Image 7",
-        "tooltip": "Image 7."
+        "tooltip": "Resized image 7."
       },
       "7": {
         "name": "Image 8",
-        "tooltip": "Image 8."
+        "tooltip": "Resized image 8."
       },
       "8": {
-        "name": "Image 1 Mask",
-        "tooltip": "Mask for image 1."
+        "name": "Image 1 mask",
+        "tooltip": "Mask matching the final size of image 1."
       },
       "9": {
-        "name": "Image Bundle",
-        "tooltip": "All resized images bundled together."
+        "name": "Image bundle",
+        "tooltip": "Bundle containing all resized images."
+      },
+      "10": {
+        "name": "Image 1 padding mask",
+        "tooltip": "Mask marking image 1 padding areas."
+      },
+      "11": {
+        "name": "Image 1 width",
+        "tooltip": "Final width of image 1."
+      },
+      "12": {
+        "name": "Image 1 height",
+        "tooltip": "Final height of image 1."
+      },
+      "13": {
+        "name": "Report",
+        "tooltip": "Execution details and resize warnings."
+      },
+      "14": {
+        "name": "Combined preview",
+        "tooltip": "Combined preview of all resized images."
       }
     }
   },

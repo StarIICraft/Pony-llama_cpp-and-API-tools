@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import math
 import re
 
@@ -720,75 +719,17 @@ def resize_widget_inputs():
     }
 
 
-class PonyMultiImageResizeController:
+class PonyMultiImageResize:
     @classmethod
     def INPUT_TYPES(cls):
         return {
             "required": resize_widget_inputs(),
             "optional": {
-                "result_bundle": (
-                    IMAGE_BUNDLE_TYPE,
-                    {
-                        "tooltip": (
-                            "接收上方动态图像输入伴随节点的完整缩放结果。"
-                        ),
-                    },
-                ),
-            },
-        }
-
-    RETURN_TYPES = (
-        "MASK",
-        "INT",
-        "INT",
-        "STRING",
-        "IMAGE",
-    )
-    RETURN_NAMES = (
-        "图1拓展遮罩 / Padding mask 1",
-        "图1宽度 / Width 1",
-        "图1高度 / Height 1",
-        "执行报告 / Report",
-        "多图预览 / Combined preview",
-    )
-    FUNCTION = "extract_results"
-    CATEGORY = "Pony Toolbox/Image"
-
-    def extract_results(self, result_bundle=None, **kwargs):
-        if not isinstance(result_bundle, ResizeBundle):
-            raise ValueError(
-                "请把动态图像输入伴随节点的“图像包”"
-                "连接到 result_bundle。"
-            )
-        return (
-            result_bundle.padding_mask,
-            result_bundle.width,
-            result_bundle.height,
-            result_bundle.report,
-            result_bundle.preview,
-        )
-
-
-class GoohaiMultiImageResizeIO:
-    @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "optional": {
-                "image_1": ("IMAGE",),
                 **{
                     f"image_{index}": ("IMAGE",)
-                    for index in range(2, MAX_IMAGES + 1)
+                    for index in range(1, MAX_IMAGES + 1)
                 },
                 "mask_1": ("MASK",),
-                "resize_config": (
-                    "STRING",
-                    {
-                        "default": "{}",
-                        "tooltip": (
-                            "由参数主节点在排队时自动同步。"
-                        ),
-                    },
-                ),
             },
         }
 
@@ -796,6 +737,7 @@ class GoohaiMultiImageResizeIO:
         "IMAGE", "IMAGE", "IMAGE", "IMAGE",
         "IMAGE", "IMAGE", "IMAGE", "IMAGE",
         "MASK", IMAGE_BUNDLE_TYPE,
+        "MASK", "INT", "INT", "STRING", "IMAGE",
     )
 
     RETURN_NAMES = (
@@ -809,48 +751,55 @@ class GoohaiMultiImageResizeIO:
         "图8 / Image 8",
         "图1遮罩 / Mask 1",
         "图像包 / Image bundle",
+        "图1拓展遮罩 / Padding mask 1",
+        "图1宽度 / Width 1",
+        "图1高度 / Height 1",
+        "执行报告 / Report",
+        "多图预览 / Combined preview",
     )
 
     FUNCTION = "resize"
     CATEGORY = "Pony Toolbox/Image"
+    DESCRIPTION = (
+        "单节点多图统一缩放；固定显示八路图像、图1遮罩、"
+        "缩放参数和全部结果输出。"
+    )
 
     def resize(
         self,
-        resize_config=None,
         mask_1=None,
         **kwargs,
     ):
-        if isinstance(resize_config, str):
-            try:
-                resize_config = json.loads(resize_config)
-            except json.JSONDecodeError:
-                raise ValueError(
-                    "resize_config 不是有效 JSON。"
-                ) from None
-        if not isinstance(resize_config, dict):
+        config = {
+            field: kwargs.get(field)
+            for field in RUNTIME_CONFIG_FIELDS
+        }
+        missing = [
+            field
+            for field in RUNTIME_CONFIG_FIELDS
+            if config.get(field) is None
+        ]
+        if missing:
             raise ValueError(
-                "缺少缩放参数。请保持主节点与伴随节点配对。"
+                "缺少缩放参数 / Missing resize parameters: "
+                + ", ".join(missing)
             )
-        resize_config = dict(resize_config)
-        for field in RUNTIME_CONFIG_FIELDS:
-            if field in kwargs and kwargs[field] is not None:
-                resize_config[field] = kwargs[field]
 
-        language = resize_config.get("language", "中文")
-        resize_mode = resize_config["resize_mode"]
-        megapixels = resize_config["megapixels"]
-        area_multiplier = resize_config["area_multiplier"]
-        color_preset = resize_config["color_preset"]
-        fill_color = resize_config["fill_color"]
-        ratio_preset = resize_config["ratio_preset"]
-        aspect_ratio = resize_config["aspect_ratio"]
-        manual_width = resize_config["manual_width"]
-        manual_height = resize_config["manual_height"]
-        edge_length = resize_config["edge_length"]
-        crop_mode = resize_config["crop_mode"]
-        resize_method = resize_config["resize_method"]
-        interpolation = resize_config["interpolation"]
-        divisor = resize_config["divisor"]
+        language = config.get("language", "中文")
+        resize_mode = config["resize_mode"]
+        megapixels = config["megapixels"]
+        area_multiplier = config["area_multiplier"]
+        color_preset = config["color_preset"]
+        fill_color = config["fill_color"]
+        ratio_preset = config["ratio_preset"]
+        aspect_ratio = config["aspect_ratio"]
+        manual_width = config["manual_width"]
+        manual_height = config["manual_height"]
+        edge_length = config["edge_length"]
+        crop_mode = config["crop_mode"]
+        resize_method = config["resize_method"]
+        interpolation = config["interpolation"]
+        divisor = config["divisor"]
 
         check_interrupt()
         chinese = language != "English"
@@ -884,6 +833,7 @@ class GoohaiMultiImageResizeIO:
                 empty_images, empty_images, empty_images, empty_images,
                 empty_images, empty_images, empty_images, empty_images,
                 empty_masks, empty_bundle,
+                empty_masks, 0, 0, report, empty_preview,
             )
 
         if resize_mode not in MODES:
@@ -1213,7 +1163,7 @@ class GoohaiMultiImageResizeIO:
         mask_output = masks_to_tensor(first_masks)
         padding_output = masks_to_tensor(first_padding)
         report_text = "\n".join(reports)
-        result_bundle = ResizeBundle(
+        bundle = ResizeBundle(
             [value for value in outputs if value is not None],
             mask_output,
             padding_output,
@@ -1224,16 +1174,19 @@ class GoohaiMultiImageResizeIO:
         )
         return tuple(outputs) + (
             mask_output,
-            result_bundle,
+            bundle,
+            padding_output,
+            first_width,
+            first_height,
+            report_text,
+            preview,
         )
 
 
 NODE_CLASS_MAPPINGS = {
-    "PonyMultiImageResize": PonyMultiImageResizeController,
-    "PonyMultiImageResizeIO": GoohaiMultiImageResizeIO,
+    "PonyMultiImageResize": PonyMultiImageResize,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
     "PonyMultiImageResize": "多图统一缩放-小马",
-    "PonyMultiImageResizeIO": "动态图像输入输出-小马",
 }

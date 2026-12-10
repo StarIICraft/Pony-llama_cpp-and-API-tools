@@ -28,14 +28,13 @@ Core Features
 - **Video-frame analysis**: Image batches can be treated as video, with configurable maximum frame counts and uniform sampling for reverse prompting, shot analysis, and content summaries.
 - **19 built-in prompt presets**: Covers image editing, prompt rewriting, cinematic storyboards, character design, posters, logos, SDXL tags, LTX-2, MiniMax H3, SenseNova, and more, numbered continuously from 01 to 19.
 - **Professional visual post-processing**: Includes JSON path extraction, JSON-to-BBOX, bounding-box selection, BBOX-to-SEGS, and BBOX-to-mask for detection, segmentation, and inpainting workflows.
-- **Multi-image resize**: Supports up to eight image inputs, an image-1 mask, eight dynamic outputs, a padding mask, dimensions, an execution report, and a combined preview.
+- **Multi-image resize**: One fixed-interface node supports up to eight image inputs, an image-1 mask, eight resized outputs, a padding mask, dimensions, an execution report, and a combined preview.
 - **Complete resize modes**: Supports megapixel limiting, forced megapixel resizing, image-1 manual dimensions/edge mode, and shared-ratio padding.
 - **Area-multiplier control**: Both megapixel-limit and force modes can control the area of images 2-8. Force mode uses `image 1 final area × area multiplier` as the target area.
 - **Binary megapixels**: All image nodes use `1 MP = 1024 × 1024 = 1,048,576` pixels.
 - **Default divisor 32**: New nodes round output width and height down to a multiple of 32 by default. A saved value of `0` in an existing workflow still disables divisor rounding.
-- **Dynamic companion node**: **Dynamic Image Input and Output-Pony** automatically attaches above the Multi-Image Resize controller and follows its position, width, and enabled state.
-- **Automatic node-group handling**: Groups containing the companion remain correctly bounded after images are added or removed, without breaking group enable, mute, or bypass behavior.
-- **External links take effect**: External float, integer, string, and dynamic-node links override stale controller values and can pass runtime parameters to the companion.
+- The Multi-Image Resize node resizes to its minimum adjustable width and height when first loaded and keeps stable output slots after copy/paste.
+- **External links take effect**: External float, integer, string, and dynamic-node links override stale widget values and participate in the combined resize node.
 - **API image protocol compatibility**: Supports OpenAI Images, Gemini, Nano Banana-compatible mode, Chat Completions image requests, generic JSON, and generic Multipart requests.
 - **Complete localization**: Bundled `en`, `zh`, and `zh-CN` locales localize node titles, interfaces, tooltips, and multilingual combo options according to the ComfyUI interface language; no external translation plugin is required.
 - **Self-contained release**: Prompt presets, locales, example workflows, and screenshots are packaged with the plugin and do not depend on other Pony plugins.
@@ -95,8 +94,7 @@ If external ComfyUI translation plugins are used, avoid overwriting the same nod
 | `PonyApiLlmLoader` | ☁️API LLM Loader-Pony | ☁️API LLM 加载器-小马 | Configure an OpenAI-compatible API and refresh models. |
 | `PonyApiLlmChain` | ☁️API LLM Universal Chain-Pony | ☁️API LLM通用链路-小马 | API text, multi-image, search, and grouped inference. |
 | `PonyApiImageEditor` | ☁️API Image Generation & Editing-Pony | ☁️API 图像生成与编辑-小马 | API text-to-image, reference editing, and multi-image generation. |
-| `PonyMultiImageResize` | Multi-Image Resize-Pony | 多图统一缩放-小马 | Resize eight images with padding, masks, area multipliers, and default divisor 32. |
-| `PonyMultiImageResizeIO` | Dynamic Image Input and Output-Pony | 动态图像输入输出-小马 | Dynamically input up to eight images and masks, then output resized images and a bundle. |
+| `PonyMultiImageResize` | Multi-Image Resize-Pony | 多图统一缩放-小马 | One node with eight image inputs, a mask, all resize controls, and fixed outputs; default divisor 32. |
 | `PonyImageInputBundle` | Dynamic Image Input-Pony | 动态图像输入-小马 | Collect up to ten dynamic images for local Instruct, API LLM, and API image nodes. |
 
 This release only registers the new `Pony*` node IDs and does not provide legacy-ID aliases.

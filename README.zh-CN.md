@@ -28,14 +28,13 @@ Pony-llama_cpp and API tools 是一款面向 ComfyUI 的多功能 AI 工具箱�
 - 视频帧分析：可将图像 Batch 按视频处理，设置最大帧数并均匀采样，用于视频反推、镜头分析和内容总结。
 - 19 个内置提示词预设：覆盖图像编辑、提示词改写、电影分镜、角色设定、海报、Logo、SDXL 标签、LTX-2、MiniMax H3 和 SenseNova 等场景，按 01-19 连续编号。
 - 专业的视觉后处理：提供 JSON 路径读取、JSON 转 BBOX、边界框选择、BBOX 转 SEGS 和 BBOX 转遮罩，可衔接检测、分割和局部重绘工作流。
-- 多图统一缩放：支持最多 8 路图像、图1遮罩、8 路动态输出、扩展遮罩、尺寸报告和多图预览。
+- 多图统一缩放：单节点固定显示最多 8 路图像、图1遮罩、8 路缩放输出、扩展遮罩、尺寸报告和多图预览。
 - 缩放模式完整：支持百万像素限制、强制百万像素、图1手动尺寸/边模式和统一比例填充。
 - 面积乘数控制：百万像素限制和强制模式下均可控制图2-8面积，强制模式使用“图1最终面积 × 面积乘数”作为目标面积。
 - 二进制百万像素：所有图像节点统一使用 `1 MP = 1024 × 1024 = 1,048,576` 像素。
 - 整除数默认 32：新节点默认将输出宽高向下取整到 32 的倍数，已有工作流保存的 0 仍表示关闭整除。
-- 动态伴随节点：多图统一缩放主节点上方自动吸附“动态图像输入输出-小马”，自动跟随主节点位置、宽度和启用状态。
-- 自动节点组适配：伴随节点增删图像后，所属节点组会保留在组内，避免影响组的启用、静音和绕过功能。
-- 外部连线生效：外部浮点、整数、字符串和动态节点连接可覆盖主节点旧控件值，并支持向伴随节点传递运行时参数。
+- 单节点完整接口：首次加载时自动收缩到可调整的最小宽高，复制粘贴后仍保持全部固定输出槽位。
+- 外部连线生效：外部浮点、整数、字符串和动态节点连接可覆盖主节点旧控件值并参与运行时处理。
 - API 图像协议兼容：支持 OpenAI Images、Gemini、Nano Banana 兼容模式、Chat Completions 图像、通用 JSON 和通用 Multipart 请求。
 - 完整中英文适配：内置 en、`zh`、`zh-CN` locale，节点标题、接口、提示文字和多语言下拉选项会跟随 ComfyUI 界面语言，不需要额外汉化插件。
 - 发布包独立运行：提示词预设、locale、示例工作流和截图均包含在插件目录内，不依赖其它 Pony 插件。
@@ -90,8 +89,7 @@ locales/zh-CN/nodeDefs.json
 | `PonyApiLlmLoader` | ☁️API LLM 加载器-小马 | ☁️API LLM Loader-Pony | 配置 OpenAI 兼容 API 并刷新模型。 |
 | `PonyApiLlmChain` | ☁️API LLM通用链路-小马 | ☁️API LLM Universal Chain-Pony | API 文本、多图、搜索与逐组推理。 |
 | `PonyApiImageEditor` | ☁️API 图像生成与编辑-小马 | ☁️API Image Generation & Editing-Pony | API 文生图、参考图编辑与多图生成。 |
-| `PonyMultiImageResize` | 多图统一缩放-小马 | Multi-Image Resize-Pony | 8 路图像缩放、填充、遮罩与面积乘数处理；整除数默认 32。 |
-| `PonyMultiImageResizeIO` | 动态图像输入输出-小马 | Dynamic Image Input and Output-Pony | 动态输入最多 8 路图像与遮罩，动态输出缩放结果和图像包。 |
+| `PonyMultiImageResize` | 多图统一缩放-小马 | Multi-Image Resize-Pony | 单节点提供 8 路图像、遮罩、全部缩放参数和固定输出；整除数默认 32。 |
 | `PonyImageInputBundle` | 动态图像输入-小马 | Dynamic Image Input-Pony | 为本地指令、API LLM 和 API 图像节点集中最多 10 路动态图像。 |
 
 本版本只注册新的 `Pony*` 节点 ID，不提供旧 ID 别名。

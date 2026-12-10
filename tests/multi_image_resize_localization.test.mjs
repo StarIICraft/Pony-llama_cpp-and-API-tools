@@ -21,7 +21,9 @@ function dataModule(source, suffix) {
 async function loadLocalization() {
     let locale = "zh";
     let extension = null;
-    globalThis.app = {
+    const app = {
+        canvas: {},
+        graph: { _nodes: [] },
         ui: {
             settings: {
                 getSettingValue() {
@@ -33,6 +35,7 @@ async function loadLocalization() {
             extension = value;
         },
     };
+    globalThis.app = app;
     const coreSource = await readFile(
         path.join(WEB_DIRECTORY, "dynamic_image_inputs_core.js"),
         "utf8",
@@ -58,6 +61,7 @@ async function loadLocalization() {
     return {
         localizedOptionLabel: module.localizedOptionLabel,
         extension,
+        app,
         setLocale(value) {
             locale = value;
         },
@@ -176,6 +180,271 @@ test("applies localized labels to the combo widget menu", async () => {
         "所有图像强制缩放到百万像素 / Force megapixel size";
     widget.callback();
     assert.notEqual(areaWidget.type, "hidden");
+});
+
+
+test("draws inner output routes above native links through the canvas foreground", async () => {
+    const { extension, app } = await loadLocalization();
+    const target = {
+        getInputPos() {
+            return [500, 220];
+        },
+    };
+    const innerLink = {
+        id: 101,
+        target_id: 2,
+        target_slot: 0,
+    };
+    const resizeNode = {
+        id: 1,
+        type: "PonyMultiImageResize",
+        comfyClass: "PonyMultiImageResize",
+        pos: [100, 100],
+        size: [250, 314],
+        flags: {},
+        widgets: [],
+        inputs: [],
+        outputs: Array.from({ length: 15 }, (_, index) => ({
+            name: `output_${index}`,
+            type: "IMAGE",
+            links: index === 14 ? [101] : [],
+            pos: index < 8
+                ? [240, 20 + index * 20]
+                : [185, 20 + (index - 8) * 20],
+        })),
+        graph: {
+            _links: new Map([[101, innerLink]]),
+            getNodeById(id) {
+                return id === 2 ? target : null;
+            },
+        },
+        setDirtyCanvas() {},
+        _setConcreteSlots() {},
+    };
+    resizeNode.graph.getNodeById = id => (id === 1 ? resizeNode : target);
+
+    const strokes = [];
+    const moves = [];
+    const context = {
+        save() {},
+        restore() {},
+        beginPath() {},
+        moveTo(x, y) {
+            moves.push([x, y]);
+        },
+        bezierCurveTo() {},
+        stroke() {
+            strokes.push(this.strokeStyle);
+        },
+    };
+    const canvas = {
+        selectedItems: new Set(),
+        onDrawForeground: null,
+    };
+    app.graph._nodes = [resizeNode];
+    app.canvas = canvas;
+
+    extension.setup();
+    canvas.onDrawForeground(context);
+
+    assert.ok(strokes.includes("#d3e56f"));
+    assert.deepEqual(moves.at(-1), [285, 234]);
+    assert.equal(innerLink.color, "#d3e56f");
+});
+
+
+test("new resize node starts at its minimum computed size", async () => {
+    const { extension, app } = await loadLocalization();
+    const values = {
+        resize_mode: "统一百万像素限制 / Megapixel limit",
+        megapixels: 2.5,
+        area_multiplier: 1,
+        color_preset: "灰色 / Gray",
+        fill_color: "0,0,0",
+        ratio_preset: "原图",
+        aspect_ratio: "1:1",
+        manual_width: 1024,
+        manual_height: 1024,
+        edge_length: 2048,
+        crop_mode: "填充 / Pad",
+        resize_method: "自定义宽高 / Custom width and height",
+        interpolation: "Lanczos",
+        divisor: 32,
+    };
+
+    class ResizeNode {
+        constructor() {
+            this.comfyClass = "PonyMultiImageResize";
+            this.type = "PonyMultiImageResize";
+            this.properties = {};
+            this.inputs = [];
+            this.outputs = [];
+            this.size = [900, 700];
+            this.widgets = Object.entries(values).map(
+                ([name, value]) => ({
+                    name,
+                    type: name === "resize_mode" ? "combo" : "number",
+                    value,
+                }),
+            );
+        }
+
+        computeSize() {
+            return [280, 420];
+        }
+
+        setSize(size) {
+            this.size = size;
+        }
+
+        setDirtyCanvas() {}
+    }
+
+    await extension.beforeRegisterNodeDef(
+        ResizeNode,
+        { name: "PonyMultiImageResize" },
+    );
+    const node = new ResizeNode();
+    node.onNodeCreated();
+    await new Promise(resolve => setTimeout(resolve, 30));
+
+    assert.deepEqual(node.size, [280, 420]);
+    node.size = [600, 520];
+    node.widgets[0].callback?.();
+    assert.deepEqual(node.size, [600, 520]);
+});
+
+
+test("output sockets use two stable columns across load and resize", async () => {
+    globalThis.LiteGraph = {
+        NODE_SLOT_HEIGHT: 20,
+        NODE_TITLE_HEIGHT: 30,
+    };
+    const { extension, app } = await loadLocalization();
+    const values = {
+        resize_mode: "统一百万像素限制 / Megapixel limit",
+        megapixels: 2.5,
+        area_multiplier: 1,
+        color_preset: "灰色 / Gray",
+        fill_color: "0,0,0",
+        ratio_preset: "原图",
+        aspect_ratio: "1:1",
+        manual_width: 1024,
+        manual_height: 1024,
+        edge_length: 2048,
+        crop_mode: "填充 / Pad",
+        resize_method: "自定义宽高 / Custom width and height",
+        interpolation: "Lanczos",
+        divisor: 32,
+    };
+
+    class ResizeNode {
+        constructor() {
+            this.comfyClass = "PonyMultiImageResize";
+            this.type = "PonyMultiImageResize";
+            this.properties = {};
+            this.inputs = Array.from({ length: 9 }, (_, index) => ({
+                name: index < 8 ? `image_${index + 1}` : "mask_1",
+                type: index < 8 ? "IMAGE" : "MASK",
+                link: null,
+            }));
+            this.outputs = Array.from({ length: 15 }, (_, index) => ({
+                name: `output_${index}`,
+                type: "IMAGE",
+                links: [],
+            }));
+            this.size = [900, 700];
+            this.widgets = Object.entries(values).map(
+                ([name, value]) => ({
+                    name,
+                    type: name === "resize_mode" ? "combo" : "number",
+                    value,
+                }),
+            );
+        }
+
+        computeSize() {
+            return [280, Math.max(this.inputs.length, this.outputs.length) * 20 + 120];
+        }
+
+        setSize(size) {
+            this.size = size;
+            this.onResize?.(size);
+        }
+
+        arrange() {
+            if (!this.graph) {
+                throw new Error("NullGraphError");
+            }
+        }
+        setDirtyCanvas() {}
+        _setConcreteSlots() {}
+    }
+
+    await extension.beforeRegisterNodeDef(
+        ResizeNode,
+        { name: "PonyMultiImageResize" },
+    );
+    const node = new ResizeNode();
+    node.onNodeCreated();
+    await new Promise(resolve => setTimeout(resolve, 30));
+
+    assert.equal(node.size[0], 250);
+    assert.equal(node.outputs[0].pos[0], 240);
+    assert.equal(node.outputs[7].pos[0], 240);
+    assert.equal(node.outputs[8].pos[0], 185);
+    assert.equal(node.outputs[14].pos[0], 185);
+    assert.equal(node.outputs[8].pos[1], node.outputs[0].pos[1]);
+
+    node.setSize([500, 400]);
+    assert.equal(node.outputs[0].pos[0], 490);
+    assert.equal(node.outputs[8].pos[0], 435);
+
+    node.outputs[6].links = [];
+    node.onConfigure({ id: 999 });
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.equal(node.outputs[0].pos[0], 240);
+    assert.equal(node.outputs[8].pos[0], 185);
+
+    const target = {
+        getInputPos() {
+            return [600, 300];
+        },
+    };
+    node.id = 10;
+    node.pos = [100, 100];
+    node.graph = {
+        links: new Map([[500, {
+            id: 500,
+            origin_id: 10,
+            origin_slot: 8,
+            target_id: 20,
+            target_slot: 0,
+        }]]),
+        getNodeById(id) {
+            return Number(id) === 20 ? target : node;
+        },
+    };
+    node.outputs[8].links = [500];
+    const canvas = {
+        selectedItems: new Set([node]),
+        onDrawForeground: null,
+    };
+    app.graph._nodes = [node];
+    app.canvas = canvas;
+    extension.setup();
+    let strokes = 0;
+    canvas.onDrawForeground({
+        save() {},
+        restore() {},
+        beginPath() {},
+        moveTo() {},
+        bezierCurveTo() {},
+        stroke() {
+            strokes += 1;
+        },
+    });
+    assert.equal(strokes, 1);
 });
 
 

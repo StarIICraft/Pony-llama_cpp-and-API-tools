@@ -4,9 +4,7 @@ import {
     NODE_CONFIGS,
     applyWidgetLabels,
     compactImageInputs,
-    compactImageOutputs,
     inputLinkForSlot,
-    remapPromptOutputSlots,
     synchronizedNodeWidth,
 } from "./dynamic_image_inputs_core.js";
 
@@ -21,31 +19,11 @@ const MAIN_NODE_TYPES = new Set([
     "PonyLlamaCppInstruct",
     "PonyApiLlmChain",
     "PonyApiImageEditor",
-    "PonyMultiImageResize",
 ]);
-const COMPANION_TYPES = {
-    PonyMultiImageResize: "PonyMultiImageResizeIO",
-};
 const BUNDLE_PROPERTY = "imageBundleCompanionId";
 const OWNER_PROPERTY = "imageBundleOwnerId";
 const COMPANION_VERTICAL_GAP = 2;
 const COMPANION_GROUP_PADDING = 8;
-const RESIZE_CONFIG_FIELDS = [
-    "resize_mode",
-    "megapixels",
-    "area_multiplier",
-    "color_preset",
-    "fill_color",
-    "ratio_preset",
-    "aspect_ratio",
-    "manual_width",
-    "manual_height",
-    "edge_length",
-    "crop_mode",
-    "resize_method",
-    "interpolation",
-    "divisor",
-];
 
 
 function graphNodes(graph) {
@@ -207,10 +185,7 @@ function inputSlot(node, name) {
 
 
 function companionTypeFor(node) {
-    return (
-        COMPANION_TYPES[node?.type]
-        || "PonyImageInputBundle"
-    );
+    return "PonyImageInputBundle";
 }
 
 
@@ -374,9 +349,7 @@ function linkedCompanion(node) {
 
     const slot = inputSlot(
         node,
-        node.type === "PonyMultiImageResize"
-            ? "result_bundle"
-            : "image_bundle",
+        "image_bundle",
     );
     if (slot < 0) {
         return null;
@@ -526,10 +499,7 @@ function ensureCompanion(node) {
     if (
         !node?.graph
         || !MAIN_NODE_TYPES.has(node.type)
-        || (
-            node.type !== "PonyMultiImageResize"
-            && inputSlot(node, "image_bundle") < 0
-        )
+        || inputSlot(node, "image_bundle") < 0
     ) {
         return null;
     }
@@ -551,43 +521,20 @@ function ensureCompanion(node) {
     companion.properties[OWNER_PROPERTY] = node.id;
     resolvedCompanions.set(node, companion);
 
-    if (node.type === "PonyMultiImageResize") {
-        const slot = inputSlot(node, "result_bundle");
-        const link = inputLinkForSlot(node, slot);
-        if (
-            slot >= 0
-            && (!link || String(link.origin_id ?? link.originId)
-                !== String(companion.id))
-        ) {
-            companion.connect?.(9, node, slot);
-        }
-        compactImageInputs(
-            companion,
-            NODE_CONFIGS.PonyMultiImageResizeIO,
-        );
-        const configWidget = (companion.widgets || []).find(
-            widget => widget?.name === "resize_config"
-        );
-        if (configWidget) {
-            configWidget.value = "自动同步";
-            configWidget.label = "缩放参数（自动同步）";
-        }
-    } else {
-        compactImageInputs(
-            companion,
-            NODE_CONFIGS.PonyImageInputBundle,
-        );
+    compactImageInputs(
+        companion,
+        NODE_CONFIGS.PonyImageInputBundle,
+    );
 
-        const slot = inputSlot(node, "image_bundle");
-        let link = inputLinkForSlot(node, slot);
-        if (!link && node.inputs?.[slot]?.link != null) {
-            link = node.graph?.getLink?.(node.inputs[slot].link)
-                ?? node.graph?.links?.get?.(node.inputs[slot].link)
-                ?? null;
-        }
-        if (!link) {
-            companion.connect?.(0, node, slot);
-        }
+    const slot = inputSlot(node, "image_bundle");
+    let link = inputLinkForSlot(node, slot);
+    if (!link && node.inputs?.[slot]?.link != null) {
+        link = node.graph?.getLink?.(node.inputs[slot].link)
+            ?? node.graph?.links?.get?.(node.inputs[slot].link)
+            ?? null;
+    }
+    if (!link) {
+        companion.connect?.(0, node, slot);
     }
 
     moveCompanion(node, companion);
@@ -647,7 +594,6 @@ function scheduleCompact(node, config) {
 
         compactTimers.delete(node);
         compactImageInputs(node, config);
-        compactImageOutputs(node, config);
         const arrange = () => {
             node.arrange?.();
             node.setDirtyCanvas?.(true, true);
@@ -660,57 +606,6 @@ function scheduleCompact(node, config) {
         }
     }, 16);
     compactTimers.set(node, timer);
-}
-
-
-function lookupGraphNode(id) {
-    const candidates = [
-        id,
-        String(id).split(":").at(-1),
-    ];
-    const graphs = [
-        app?.graph,
-        app?.rootGraph,
-    ].filter(Boolean);
-    const seen = new Set();
-
-    function search(graph) {
-        if (!graph || seen.has(graph)) {
-            return null;
-        }
-        seen.add(graph);
-
-        for (const candidate of candidates) {
-            const direct = graph.getNodeById?.(candidate)
-                ?? graph.getNodeById?.(Number(candidate));
-            if (direct) {
-                return direct;
-            }
-        }
-
-        for (const node of graphNodes(graph)) {
-            for (const candidate of candidates) {
-                if (String(node?.id) === String(candidate)) {
-                    return node;
-                }
-            }
-            if (node?.subgraph) {
-                const inner = search(node.subgraph);
-                if (inner) {
-                    return inner;
-                }
-            }
-        }
-        return null;
-    }
-
-    for (const graph of graphs) {
-        const found = search(graph);
-        if (found) {
-            return found;
-        }
-    }
-    return null;
 }
 
 
@@ -737,113 +632,14 @@ function eachGraphNode(visitor) {
 }
 
 
-function promptNodeById(prompt, id) {
-    const output = prompt?.output;
-    if (!output || typeof output !== "object") {
-        return null;
-    }
-    const exact = output[String(id)];
-    if (exact) {
-        return exact;
-    }
-    return Object.entries(output).find(
-        ([key]) => key.split(":").at(-1) === String(id)
-    )?.[1] ?? null;
-}
-
-
-function injectResizeConfigs(prompt) {
-    eachGraphNode(main => {
-        if (main?.type !== "PonyMultiImageResize") {
-            return;
-        }
-        const companionId = main.properties?.[BUNDLE_PROPERTY];
-        const companionPrompt = promptNodeById(
-            prompt,
-            companionId,
-        );
-        const mainPrompt = promptNodeById(prompt, main.id);
-        if (!mainPrompt) {
-            return;
-        }
-        mainPrompt.inputs ||= {};
-        mainPrompt.inputs.result_bundle = [
-            companionId,
-            9,
-        ];
-        if (!companionPrompt) {
-            return;
-        }
-
-        companionPrompt.inputs ||= {};
-        const config = {};
-        for (const widget of main.widgets || []) {
-            if (RESIZE_CONFIG_FIELDS.includes(widget?.name)) {
-                config[widget.name] = widget.value;
-            }
-        }
-        for (const field of RESIZE_CONFIG_FIELDS) {
-            // ComfyUI may inline a primitive value or keep a live link.
-            // Both forms override the controller's stale widget value.
-            const promptValue = mainPrompt.inputs?.[field];
-            if (
-                Array.isArray(promptValue)
-                && promptValue.length === 2
-            ) {
-                companionPrompt.inputs[field] = [
-                    promptValue[0],
-                    promptValue[1],
-                ];
-            } else if (
-                promptValue !== undefined
-                && promptValue !== null
-            ) {
-                config[field] = promptValue;
-                delete companionPrompt.inputs[field];
-            } else {
-                delete companionPrompt.inputs[field];
-            }
-        }
-        const locale = String(
-            app?.ui?.settings?.getSettingValue?.("Comfy.Locale")
-            || "en"
-        ).toLowerCase();
-        config.language = locale.startsWith("zh")
-            ? "中文"
-            : "English";
-        companionPrompt.inputs.resize_config = JSON.stringify(config);
-    });
-}
-
-
-function installPromptOutputRemap() {
-    if (
-        typeof app?.graphToPrompt !== "function"
-        || app.__ponyDynamicOutputRemapInstalled
-    ) {
-        return;
-    }
-    app.__ponyDynamicOutputRemapInstalled = true;
-    const originalGraphToPrompt = app.graphToPrompt.bind(app);
-    app.graphToPrompt = async function (...args) {
-        const prompt = await originalGraphToPrompt(...args);
-        injectResizeConfigs(prompt);
-        remapPromptOutputSlots(prompt, lookupGraphNode);
-        return prompt;
-    };
-}
-
-
 function compactConfiguredGraph() {
     eachGraphNode(node => {
         const config = NODE_CONFIGS[
             node?.comfyClass || node?.type
         ];
-        if (!config) {
-            return;
+        if (config) {
+            compactImageInputs(node, config);
         }
-        compactImageInputs(node, config);
-        compactImageOutputs(node, config);
     });
 }
 
@@ -875,7 +671,6 @@ app.registerExtension({
 
     setup() {
         installCompanionFollowLoop();
-        installPromptOutputRemap();
     },
 
     async beforeRegisterNodeDef(nodeType, nodeData) {
