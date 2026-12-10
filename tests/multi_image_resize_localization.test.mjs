@@ -448,6 +448,104 @@ test("output sockets use two stable columns across load and resize", async () =>
 });
 
 
+test("restores image and mask order before bypass slot mapping", async () => {
+    globalThis.LiteGraph = {
+        NODE_SLOT_HEIGHT: 20,
+        NODE_TITLE_HEIGHT: 30,
+    };
+    const { extension } = await loadLocalization();
+    const imageLink = {
+        id: 501,
+        origin_id: 1,
+        origin_slot: 0,
+        target_id: 183,
+        target_slot: 14,
+        type: "IMAGE",
+    };
+    const maskLink = {
+        id: 502,
+        origin_id: 2,
+        origin_slot: 1,
+        target_id: 183,
+        target_slot: 22,
+        type: "MASK",
+    };
+
+    class ResizeNode {
+        constructor() {
+            this.id = 183;
+            this.type = "PonyMultiImageResize";
+            this.comfyClass = "PonyMultiImageResize";
+            this.properties = {};
+            this.pos = [0, 0];
+            this.size = [320, 400];
+            this.flags = {};
+            this.widgets = [];
+            this.inputs = [
+                { name: "resize_mode", type: "COMBO", link: null },
+                { name: "megapixels", type: "FLOAT", link: null },
+                ...Array.from({ length: 8 }, (_, index) => ({
+                    name: `image_${index + 1}`,
+                    type: "IMAGE",
+                    link: index === 0 ? 501 : null,
+                })),
+                { name: "mask_1", type: "MASK", link: 502 },
+            ];
+            this.outputs = Array.from({ length: 15 }, (_, index) => ({
+                name: `output_${index}`,
+                type: index === 8 ? "MASK" : "IMAGE",
+                links: [],
+            }));
+            this.graph = {
+                links: new Map([
+                    [501, imageLink],
+                    [502, maskLink],
+                ]),
+                beforeChange() {},
+                afterChange() {},
+            };
+        }
+
+        computeSize() {
+            return [320, 400];
+        }
+        setSize(size) {
+            this.size = size;
+            this.onResize?.(size);
+        }
+        arrange() {}
+        setDirtyCanvas() {}
+        _setConcreteSlots() {}
+    }
+
+    await extension.beforeRegisterNodeDef(
+        ResizeNode,
+        { name: "PonyMultiImageResize" },
+    );
+    const node = new ResizeNode();
+    node.onNodeCreated();
+    await new Promise(resolve => setTimeout(resolve, 30));
+
+    assert.deepEqual(
+        node.inputs.slice(0, 9).map(input => input.name),
+        [
+            "image_1",
+            "image_2",
+            "image_3",
+            "image_4",
+            "image_5",
+            "image_6",
+            "image_7",
+            "image_8",
+            "mask_1",
+        ],
+    );
+    assert.equal(node.inputs[9].name, "resize_mode");
+    assert.equal(imageLink.target_slot, 0);
+    assert.equal(maskLink.target_slot, 8);
+});
+
+
 test("copied or template-loaded modes hide all irrelevant controls", async () => {
     const { extension } = await loadLocalization();
     const allWidgets = [

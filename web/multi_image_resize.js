@@ -1,6 +1,9 @@
 import { app } from "../../scripts/app.js";
 
-import { resolvedWidgetValue } from "./dynamic_image_inputs_core.js";
+import {
+    inputLinkForSlot,
+    resolvedWidgetValue,
+} from "./dynamic_image_inputs_core.js";
 
 const NODE_NAME = "PonyMultiImageResize";
 const OUTPUT_GRID_COLUMNS = 2;
@@ -95,6 +98,63 @@ function findWidget(node, name) {
 
 function valueOf(node, name) {
     return String(resolvedWidgetValue(node, name) ?? "");
+}
+
+
+function normalizeInputOrder(node) {
+    if (!node || !Array.isArray(node.inputs) || !node.inputs.length) {
+        return;
+    }
+
+    const images = node.inputs
+        .map((input, index) => {
+            const match = /^image_(\d+)$/.exec(String(input?.name ?? ""));
+            return {
+                input,
+                index,
+                number: match ? Number(match[1]) : Number.NaN,
+            };
+        })
+        .filter(entry => Number.isInteger(entry.number))
+        .sort((left, right) => left.number - right.number);
+    if (!images.length) {
+        return;
+    }
+
+    const imageInputs = new Set(images.map(entry => entry.input));
+    const mask = node.inputs.find(input => input?.name === "mask_1");
+    const ordered = [
+        ...images.map(entry => entry.input),
+        ...(mask ? [mask] : []),
+        ...node.inputs.filter(
+            input => !imageInputs.has(input) && input !== mask
+        ),
+    ];
+    if (ordered.every((input, index) => input === node.inputs[index])) {
+        return;
+    }
+
+    const capturedLinks = new Map(
+        node.inputs.map((input, slot) => [
+            input,
+            inputLinkForSlot(node, slot),
+        ])
+    );
+    node.graph?.beforeChange?.();
+    node.inputs.splice(0, node.inputs.length, ...ordered);
+
+    for (const [slot, input] of node.inputs.entries()) {
+        const link = capturedLinks.get(input);
+        if (link && Number(link.target_slot) !== slot) {
+            link.target_slot = slot;
+        }
+    }
+
+    node._setConcreteSlots?.();
+    if (node.graph) {
+        node.arrange?.();
+    }
+    node.graph?.afterChange?.();
 }
 
 
@@ -391,6 +451,7 @@ function setVisible(widget, visible) {
 }
 
 function updateNode(node) {
+    normalizeInputOrder(node);
     const english = !String(
         app?.ui?.settings?.getSettingValue?.("Comfy.Locale")
         || "en"
