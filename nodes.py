@@ -790,6 +790,21 @@ class LLAMA_CPP_STORAGE:
         cpu_moe = bool(config.get("cpu_moe", False))
         n_cpu_moe = int(config.get("n_cpu_moe", 0) or 0)
         n_gpu_layers = -1
+
+        # Qwen3.5 multimodal on the Windows CUDA backend can fail while
+        # preparing a 512-token vision ubatch. Keep automatic image sizing
+        # within the tested 64-256 token range unless the user raises it.
+        if str(chat_handler).startswith("Qwen3.5") and mmproj and mmproj != "None":
+            if image_max_tokens <= 0 or image_max_tokens > 256:
+                print(
+                    "[llama-cpp_vlm] Qwen3.5 图像 token 自动限制为 256，"
+                    "避免 512-token vision ubatch 解码错误。"
+                )
+                image_max_tokens = 256
+                config["image_max_tokens"] = image_max_tokens
+            if image_min_tokens <= 0 or image_min_tokens > image_max_tokens:
+                image_min_tokens = min(64, image_max_tokens)
+                config["image_min_tokens"] = image_min_tokens
         
         model_path = os.path.join(folder_paths.models_dir, 'LLM', model)
         handler_cls = get_chat_handler(chat_handler)
