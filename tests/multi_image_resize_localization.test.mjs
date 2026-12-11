@@ -546,6 +546,52 @@ test("restores image and mask order before bypass slot mapping", async () => {
 });
 
 
+test("resize refresh does not recursively call arrange", async () => {
+    globalThis.LiteGraph = {
+        NODE_SLOT_HEIGHT: 20,
+        NODE_TITLE_HEIGHT: 30,
+    };
+    const { extension } = await loadLocalization();
+
+    class ResizeNode {
+        constructor() {
+            this.type = "PonyMultiImageResize";
+            this.comfyClass = "PonyMultiImageResize";
+            this.inputs = Array.from({ length: 9 }, (_, index) => ({
+                name: index < 8 ? `image_${index + 1}` : "mask_1",
+                type: index < 8 ? "IMAGE" : "MASK",
+                link: null,
+            }));
+            this.outputs = Array.from({ length: 15 }, () => ({
+                type: "IMAGE",
+                links: [],
+            }));
+            this.size = [250, 400];
+            this.graph = { links: new Map() };
+            this.arrangeCalls = 0;
+        }
+
+        arrange() {
+            this.arrangeCalls += 1;
+            this.onResize?.(this.size);
+        }
+        setDirtyCanvas() {}
+        _setConcreteSlots() {}
+    }
+
+    await extension.beforeRegisterNodeDef(
+        ResizeNode,
+        { name: "PonyMultiImageResize" },
+    );
+    const node = new ResizeNode();
+    node.onResize([250, 400]);
+
+    assert.equal(node.arrangeCalls, 0);
+    node.arrange();
+    assert.equal(node.arrangeCalls, 1);
+});
+
+
 test("copied or template-loaded modes hide all irrelevant controls", async () => {
     const { extension } = await loadLocalization();
     const allWidgets = [

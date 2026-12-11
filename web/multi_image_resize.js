@@ -90,6 +90,7 @@ const hookedWidgets = new WeakSet();
 const initializeTimers = new WeakMap();
 const visibilitySignatures = new WeakMap();
 const minimumSizeApplied = new WeakSet();
+const outputLayoutInProgress = new WeakSet();
 let bootstrapStarted = false;
 
 function findWidget(node, name) {
@@ -151,9 +152,6 @@ function normalizeInputOrder(node) {
     }
 
     node._setConcreteSlots?.();
-    if (node.graph) {
-        node.arrange?.();
-    }
     node.graph?.afterChange?.();
 }
 
@@ -165,54 +163,64 @@ function outputGridRows(node) {
 }
 
 
-function applyOutputGrid(node) {
-    if (!node || !Array.isArray(node.outputs) || !node.outputs.length) {
+function applyOutputGrid(node, arrange = true) {
+    if (
+        !node
+        || !Array.isArray(node.outputs)
+        || !node.outputs.length
+        || outputLayoutInProgress.has(node)
+    ) {
         return;
     }
 
-    const slotHeight = Number(
-        globalThis.LiteGraph?.NODE_SLOT_HEIGHT
-    ) || 20;
-    const slotOffset = slotHeight * 0.5;
-    const startY = (
-        Number(node.constructor?.slot_start_y) || 0
-    ) + slotHeight * 0.7;
-    const width = Number(node.size?.[0]) || OUTPUT_GRID_MIN_WIDTH;
-    const rows = outputGridRows(node);
-    const outerX = width - slotOffset;
-    const innerX = width - OUTPUT_GRID_COLUMN_OFFSET - slotOffset;
+    outputLayoutInProgress.add(node);
+    try {
+        const slotHeight = Number(
+            globalThis.LiteGraph?.NODE_SLOT_HEIGHT
+        ) || 20;
+        const slotOffset = slotHeight * 0.5;
+        const startY = (
+            Number(node.constructor?.slot_start_y) || 0
+        ) + slotHeight * 0.7;
+        const width = Number(node.size?.[0]) || OUTPUT_GRID_MIN_WIDTH;
+        const rows = outputGridRows(node);
+        const outerX = width - slotOffset;
+        const innerX = width - OUTPUT_GRID_COLUMN_OFFSET - slotOffset;
 
-    for (const [index, output] of node.outputs.entries()) {
-        const column = index < rows ? 0 : 1;
-        const row = index < rows ? index : index - rows;
-        output.pos = [
-            column === 0 ? outerX : innerX,
-            startY + row * slotHeight,
-        ];
-        if (column === 1) {
-            const color = INNER_ROUTE_COLORS[
-                row % INNER_ROUTE_COLORS.length
+        for (const [index, output] of node.outputs.entries()) {
+            const column = index < rows ? 0 : 1;
+            const row = index < rows ? index : index - rows;
+            output.pos = [
+                column === 0 ? outerX : innerX,
+                startY + row * slotHeight,
             ];
-            output.routeColor = color;
-            for (const linkId of output.links || []) {
-                const link = (
-                    node.graph?.links?.get?.(linkId)
-                    ?? node.graph?._links?.get?.(linkId)
-                    ?? node.graph?.getLink?.(linkId)
-                    ?? findGraphLink(node.graph, linkId)
-                );
-                if (link) {
-                    link.color = color;
+            if (column === 1) {
+                const color = INNER_ROUTE_COLORS[
+                    row % INNER_ROUTE_COLORS.length
+                ];
+                output.routeColor = color;
+                for (const linkId of output.links || []) {
+                    const link = (
+                        node.graph?.links?.get?.(linkId)
+                        ?? node.graph?._links?.get?.(linkId)
+                        ?? node.graph?.getLink?.(linkId)
+                        ?? findGraphLink(node.graph, linkId)
+                    );
+                    if (link) {
+                        link.color = color;
+                    }
                 }
             }
         }
-    }
 
-    node._setConcreteSlots?.();
-    // Older frontends can invoke onResize while the node is still being
-    // constructed. arrange() needs an attached graph and throws otherwise.
-    if (node.graph) {
-        node.arrange?.();
+        node._setConcreteSlots?.();
+        // Older frontends can invoke onResize while the node is still being
+        // constructed. arrange() needs an attached graph and throws otherwise.
+        if (arrange && node.graph) {
+            node.arrange?.();
+        }
+    } finally {
+        outputLayoutInProgress.delete(node);
     }
 }
 
@@ -707,7 +715,7 @@ app.registerExtension({
         const previousResize = nodeType.prototype.onResize;
         nodeType.prototype.onResize = function (...args) {
             const result = previousResize?.apply(this, args);
-            applyOutputGrid(this);
+            applyOutputGrid(this, false);
             this.setDirtyCanvas?.(true, true);
             return result;
         };
