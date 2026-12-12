@@ -546,6 +546,120 @@ test("restores image and mask order before bypass slot mapping", async () => {
 });
 
 
+test("rebinds saved image links to their named inputs", async () => {
+    const { extension } = await loadLocalization();
+    const image2Link = {
+        id: 601,
+        origin_id: 1358,
+        origin_slot: 0,
+        target_id: 1364,
+        target_slot: 15,
+        type: "IMAGE",
+    };
+    const sourceNode = {
+        type: "LoadImage",
+        connect(originSlot, targetNode, targetSlot) {
+            const link = {
+                id: 602,
+                origin_id: 1358,
+                origin_slot: originSlot,
+                target_id: targetNode.id,
+                target_slot: targetSlot,
+                type: "IMAGE",
+            };
+            targetNode.graph.links.set(link.id, link);
+            targetNode.inputs[targetSlot].link = link.id;
+            return link;
+        },
+    };
+
+    class ResizeNode {
+        constructor() {
+            this.id = 1364;
+            this.type = "PonyMultiImageResize";
+            this.comfyClass = "PonyMultiImageResize";
+            this.properties = {};
+            this.pos = [0, 0];
+            this.size = [250, 400];
+            this.flags = {};
+            this.widgets = [];
+            this.inputs = [
+                { name: "resize_mode", type: "COMBO", link: null },
+                { name: "megapixels", type: "FLOAT", link: null },
+                { name: "aspect_ratio", type: "STRING", link: 601 },
+                ...Array.from({ length: 8 }, (_, index) => ({
+                    name: `image_${index + 1}`,
+                    type: "IMAGE",
+                    link: null,
+                })),
+                { name: "mask_1", type: "MASK", link: null },
+            ];
+            this.outputs = Array.from({ length: 15 }, (_, index) => ({
+                name: `output_${index}`,
+                type: index === 8 ? "MASK" : "IMAGE",
+                links: [],
+            }));
+            this.graph = {
+                links: new Map([[601, image2Link]]),
+                getNodeById(id) {
+                    return String(id) === "1358" ? sourceNode : null;
+                },
+                beforeChange() {},
+                afterChange() {},
+                setDirtyCanvas() {},
+            };
+        }
+
+        computeSize() {
+            return [250, 400];
+        }
+        setSize(size) {
+            this.size = size;
+            this.onResize?.(size);
+        }
+        arrange() {}
+        setDirtyCanvas() {}
+        _setConcreteSlots() {}
+        getInputLink(slot) {
+            return this.graph.links.get(this.inputs[slot]?.link) ?? null;
+        }
+        disconnectInput(slot) {
+            const link = this.getInputLink(slot);
+            if (link) {
+                this.graph.links.delete(link.id);
+            }
+            this.inputs[slot].link = null;
+        }
+    }
+
+    await extension.beforeRegisterNodeDef(
+        ResizeNode,
+        { name: "PonyMultiImageResize" },
+    );
+    const node = new ResizeNode();
+    node.onConfigure({
+        id: 1364,
+        inputs: [
+            { name: "image_1", link: null },
+            { name: "image_2", link: 601 },
+            { name: "resize_mode", link: null },
+            { name: "aspect_ratio", link: null },
+        ],
+    });
+    await new Promise(resolve => setTimeout(resolve, 30));
+
+    assert.equal(node.inputs.find(input => input.name === "image_2").link, 602);
+    assert.equal(
+        node.inputs.find(input => input.name === "aspect_ratio").link,
+        null,
+    );
+    assert.equal(node.inputs.findIndex(input => input.name === "image_2"), 1);
+    assert.equal(node.graph.links.has(601), false);
+    assert.equal(node.graph.links.get(602).target_id, 1364);
+    assert.equal(node.graph.links.get(602).target_slot, 1);
+});
+
+
 test("resize refresh does not recursively call arrange", async () => {
     globalThis.LiteGraph = {
         NODE_SLOT_HEIGHT: 20,

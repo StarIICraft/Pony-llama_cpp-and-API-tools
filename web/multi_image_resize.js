@@ -91,6 +91,7 @@ const initializeTimers = new WeakMap();
 const visibilitySignatures = new WeakMap();
 const minimumSizeApplied = new WeakSet();
 const outputLayoutInProgress = new WeakSet();
+const configuredInputLinks = new WeakMap();
 let bootstrapStarted = false;
 
 function findWidget(node, name) {
@@ -99,6 +100,141 @@ function findWidget(node, name) {
 
 function valueOf(node, name) {
     return String(resolvedWidgetValue(node, name) ?? "");
+}
+
+
+function rememberConfiguredInputLinks(node, info) {
+    if (!Array.isArray(info?.inputs)) {
+        return;
+    }
+    const links = new Map();
+    for (const input of info.inputs) {
+        if (
+            input?.name
+            && input.link !== undefined
+            && input.link !== null
+        ) {
+            links.set(input.name, input.link);
+        }
+    }
+    if (links.size) {
+        configuredInputLinks.set(node, links);
+    } else {
+        configuredInputLinks.delete(node);
+    }
+}
+
+
+function restoreConfiguredInputLinks(node) {
+    const links = configuredInputLinks.get(node);
+    if (!links?.size || !node?.graph) {
+        return;
+    }
+
+    const assignments = [];
+    for (const [slot, input] of node.inputs.entries()) {
+        const linkId = links.get(input?.name);
+        if (linkId === undefined) {
+            continue;
+        }
+        const link = (
+            node.graph.links?.get?.(linkId)
+            ?? node.graph._links?.get?.(linkId)
+            ?? node.graph.getLink?.(linkId)
+            ?? findGraphLink(node.graph, linkId)
+        );
+        if (!link) {
+            continue;
+        }
+        assignments.push({
+            slot,
+            input,
+            linkId,
+            link,
+        });
+    }
+
+    const reconnect = (
+        typeof node.disconnectInput === "function"
+        && typeof node.graph.getNodeById === "function"
+    );
+    let changed = false;
+    if (reconnect) {
+        for (const assignment of assignments) {
+            const currentSlot = node.inputs.findIndex((candidate, index) => {
+                const candidateLink = inputLinkForSlot(node, index);
+                return (
+                    candidateLink?.id !== undefined
+                    && String(candidateLink.id)
+                    === String(assignment.linkId)
+                );
+            });
+            if (currentSlot !== assignment.slot) {
+                changed = true;
+                break;
+            }
+        }
+    }
+    if (changed) {
+        node.graph.beforeChange?.();
+    }
+    for (const {
+        slot,
+        input,
+        linkId,
+        link,
+    } of assignments) {
+        const currentSlot = node.inputs.findIndex((candidate, index) => {
+            const candidateLink = inputLinkForSlot(node, index);
+            return (
+                candidateLink?.id !== undefined
+                && String(candidateLink.id) === String(linkId)
+            );
+        });
+        if (currentSlot === slot) {
+            continue;
+        }
+
+        if (reconnect) {
+            const origin = node.graph.getNodeById(link.origin_id);
+            if (typeof origin?.connect !== "function") {
+                continue;
+            }
+            if (currentSlot >= 0) {
+                node.disconnectInput(currentSlot);
+            }
+            if (inputLinkForSlot(node, slot)) {
+                node.disconnectInput(slot);
+            }
+            const connected = origin.connect(
+                Number(link.origin_slot) || 0,
+                node,
+                slot,
+            );
+            if (connected && link.color) {
+                connected.color = link.color;
+            }
+            changed = true;
+            continue;
+        }
+
+        for (const other of node.inputs) {
+            if (
+                other !== input
+                && String(other?.link) === String(linkId)
+            ) {
+                other.link = null;
+            }
+        }
+        input.link = linkId;
+        link.target_id = node.id;
+        link.target_slot = slot;
+    }
+    if (changed) {
+        node._setConcreteSlots?.();
+        node.graph.afterChange?.();
+        node.graph.setDirtyCanvas?.(true, true);
+    }
 }
 
 
@@ -131,28 +267,31 @@ function normalizeInputOrder(node) {
             input => !imageInputs.has(input) && input !== mask
         ),
     ];
-    if (ordered.every((input, index) => input === node.inputs[index])) {
-        return;
-    }
+    let changed = false;
+    if (!ordered.every((input, index) => input === node.inputs[index])) {
+        changed = true;
+        const capturedLinks = new Map(
+            node.inputs.map((input, slot) => [
+                input,
+                inputLinkForSlot(node, slot),
+            ])
+        );
+        node.graph?.beforeChange?.();
+        node.inputs.splice(0, node.inputs.length, ...ordered);
 
-    const capturedLinks = new Map(
-        node.inputs.map((input, slot) => [
-            input,
-            inputLinkForSlot(node, slot),
-        ])
-    );
-    node.graph?.beforeChange?.();
-    node.inputs.splice(0, node.inputs.length, ...ordered);
-
-    for (const [slot, input] of node.inputs.entries()) {
-        const link = capturedLinks.get(input);
-        if (link && Number(link.target_slot) !== slot) {
-            link.target_slot = slot;
+        for (const [slot, input] of node.inputs.entries()) {
+            const link = capturedLinks.get(input);
+            if (link && Number(link.target_slot) !== slot) {
+                link.target_slot = slot;
+            }
         }
     }
 
+    restoreConfiguredInputLinks(node);
     node._setConcreteSlots?.();
-    node.graph?.afterChange?.();
+    if (changed) {
+        node.graph?.afterChange?.();
+    }
 }
 
 
@@ -700,6 +839,7 @@ app.registerExtension({
 
         const previousConfigure = nodeType.prototype.onConfigure;
         nodeType.prototype.onConfigure = function (...args) {
+            rememberConfiguredInputLinks(this, args[0]);
             const result = previousConfigure?.apply(this, args);
             scheduleInitialize(this);
             return result;
